@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Citizen Registration Portal – Government of Example</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>Citizen Registration Portal</strong></header>
+<main><div class="card"><span class="scenario">4 · Government registration form (legitimate)</span>
+
+<h1>Government of Example – Citizen Registration</h1><p>Department of Citizen Services. Register to access government schemes.</p>
+<form action="/register" method="post">
+<label for="a">Full name</label><input id="a" name="full_name" type="text">
+<label for="b">Date of birth</label><input id="b" name="dob" type="date">
+<label for="c">Aadhaar number</label><input id="c" name="aadhaar" type="text">
+<label for="d">PAN</label><input id="d" name="pan" type="text">
+<label for="e">Mobile number</label><input id="e" name="mobile" type="tel">
+<label for="f">Residential address</label><input id="f" name="address" type="text">
+<label class="check"><input type="checkbox" required> I agree to the Terms and the Privacy Policy.</label>
+<button type="submit">Register</button></form><p class="note"><a href="#privacy">Privacy policy</a></p>
+<p class="expect"><b>Expected FormGuard result:</b> LOW–MEDIUM. Aadhaar / PAN / DOB are expected on a government service form, so no blocking dialog.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

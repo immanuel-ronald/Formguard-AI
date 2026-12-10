@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free Quote – Contact us</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>Free Quote</strong></header>
+<main><div class="card"><span class="scenario">7 · Forms with hidden inputs</span>
+
+<h1>Contact us for a free quote</h1>
+<form action="/quote" method="post">
+<label for="n">Your name</label><input id="n" name="name" type="text" autocomplete="name">
+<label for="m">Message</label><textarea id="m" name="message" rows="3"></textarea>
+<input type="email" name="work_email" autocomplete="email" style="position:absolute;left:-9999px;opacity:0" tabindex="-1">
+<input type="tel" name="mobile_phone" autocomplete="tel" style="opacity:0;height:1px;width:1px;position:absolute">
+<input type="text" name="street_address" autocomplete="street-address" style="position:absolute;left:-5000px" tabindex="-1">
+<input type="hidden" name="csrf_token" value="x9f">
+<input type="hidden" name="device_fingerprint" value="">
+<input type="hidden" name="screen_resolution" value="">
+<input type="hidden" name="return_url" value="https://partner-offers.example.net/thanks">
+<button type="submit">Send</button></form>
+<p class="expect"><b>Expected FormGuard result:</b> MEDIUM–HIGH. Invisible email/phone fields (autofill harvesting), tracking fields and an off-site redirect are listed; the standard CSRF token is ignored.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

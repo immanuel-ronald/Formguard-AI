@@ -1,0 +1,28 @@
+:root{
+  --bg:#0a1020;--bg2:#0d1630;--panel:#111a2e;--panel2:#16213a;--line:#223152;--text:#e6edf7;--muted:#8fa0bd;
+  --blue:#2f7bff;--cyan:#22d3ee;--low:#22c55e;--med:#f59e0b;--high:#ef4444;--crit:#ff3b5c;
+  --r:12px;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+a{color:var(--cyan)}
+button{font:inherit;color:var(--text);cursor:pointer}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;border-radius:9px;border:1px solid #2b3d66;background:var(--panel2);transition:background .15s,transform .1s}
+.btn:hover{background:#1c2c4f}.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(180deg,#3b86ff,#2468e6);border-color:#3b86ff;color:#fff}
+.btn.primary:hover{background:linear-gradient(180deg,#5497ff,#2f74f0)}
+.btn.sm{padding:6px 10px;font-size:12.5px}
+.btn[disabled]{opacity:.55;cursor:default}
+.chip{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:700;color:#0a1020}
+.chip.LOW,.chip.low{background:var(--low)}.chip.MEDIUM,.chip.medium{background:var(--med)}.chip.HIGH,.chip.high{background:var(--high)}.chip.CRITICAL,.chip.critical{background:var(--crit)}
+.chip.info{background:#475a80;color:#dbe6fb}.chip.ghost{background:var(--panel2);color:#7dd3fc;font-weight:600}
+.muted{color:var(--muted)}
+.switch{position:relative;width:38px;height:22px;flex:none}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:999px;background:#2a3a5e;transition:background .15s}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked+i{background:var(--blue)}.switch input:checked+i::after{transform:translateX(16px)}
+.switch input:focus-visible+i{outline:2px solid var(--cyan);outline-offset:2px}
+.bar{height:6px;border-radius:99px;background:#1b2845;overflow:hidden}.bar>b{display:block;height:100%;border-radius:99px;transition:width .5s}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

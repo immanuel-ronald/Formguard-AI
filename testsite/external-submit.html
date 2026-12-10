@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Win a Prize – Claim form</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>Win a Prize</strong></header>
+<main><div class="card"><span class="scenario">9 · Form submitting to a suspicious external domain</span>
+
+<h1>Claim your prize</h1><p>Enter your details to receive your reward.</p>
+<form action="http://claim-your-reward.xyz/collect" method="post">
+<label for="n">Full name</label><input id="n" name="name" type="text">
+<label for="e">Email</label><input id="e" name="email" type="email">
+<label for="c">Card number (for shipping fee)</label><input id="c" name="cc" type="text">
+<label for="v">CVV</label><input id="v" name="cvv" type="text">
+<button type="submit">Claim now</button></form>
+<p class="expect"><b>Expected FormGuard result:</b> CRITICAL. Sensitive fields posted to an unrelated .xyz domain.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

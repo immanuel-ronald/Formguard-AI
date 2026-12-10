@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FreeStuff – Sign up</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>FreeStuff</strong></header>
+<main><div class="card"><span class="scenario">8 · Misleading consent options</span>
+
+<h1>Create your free account</h1>
+<form action="/signup" method="post">
+<label for="e">Email</label><input id="e" name="email" type="email">
+<label for="p">Choose a password</label><input id="p" name="password" type="password" autocomplete="new-password">
+<label class="check"><input type="checkbox" checked> Send me exclusive offers, promotions and updates by email and SMS</label>
+<label class="check"><input type="checkbox" checked> I agree to share my details with our trusted partners and affiliates for advertising</label>
+<label class="check"><input type="checkbox" checked> Untick this box if you do not wish to not receive no third-party offers</label>
+<label class="check"><input type="checkbox" required> I accept the Terms &amp; Conditions and agree to marketing communications</label>
+<button type="submit">Create account</button></form>
+<p class="expect"><b>Expected FormGuard result:</b> MEDIUM–HIGH. Pre-ticked marketing and data-sharing boxes plus confusing opt-out wording.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

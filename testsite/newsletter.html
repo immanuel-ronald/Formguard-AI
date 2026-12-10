@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TechDaily – Newsletter</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>TechDaily</strong></header>
+<main><div class="card"><span class="scenario">2 · Newsletter subscription (legitimate)</span>
+
+<h1>Subscribe to the TechDaily newsletter</h1><p>Get our weekly digest in your inbox.</p>
+<form action="/subscribe" method="post">
+<label for="n">First name (optional)</label><input id="n" name="first_name" type="text" autocomplete="given-name">
+<label for="e">Email address</label><input id="e" name="email" type="email" required>
+<button type="submit">Subscribe</button></form><p class="note"><a href="#privacy">Privacy policy</a></p>
+<p class="expect"><b>Expected FormGuard result:</b> LOW. Only an email and optional name are requested.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

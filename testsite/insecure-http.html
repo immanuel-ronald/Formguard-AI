@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webmail – Login</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>Webmail</strong></header>
+<main><div class="card"><span class="scenario">12 · Login posting over plain HTTP</span>
+
+<h1>Webmail login</h1>
+<form action="http://mail-portal.example.org/login" method="post">
+<label for="u">Email</label><input id="u" name="email" type="email">
+<label for="p">Password</label><input id="p" name="password" type="password">
+<button type="submit">Sign in</button></form>
+<p class="expect"><b>Expected FormGuard result:</b> CRITICAL. Password sent to an http:// address on another host.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

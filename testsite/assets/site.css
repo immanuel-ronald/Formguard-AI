@@ -1,0 +1,16 @@
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;margin:0;background:#f4f6fa;color:#1b2333}
+header.site{background:#fff;border-bottom:1px solid #dde3ee;padding:14px 24px;display:flex;gap:16px;align-items:center}
+header.site a{color:#2457d6;text-decoration:none}
+main{max-width:640px;margin:32px auto;padding:0 20px}
+.card{background:#fff;border:1px solid #dde3ee;border-radius:10px;padding:24px;margin-bottom:20px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=date],select,textarea{width:100%;padding:9px 10px;border:1px solid #b9c3d6;border-radius:6px;font:inherit}
+button,input[type=submit]{margin-top:18px;background:#2457d6;color:#fff;border:0;border-radius:6px;padding:10px 18px;font:inherit;cursor:pointer}
+.check{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:400}
+.check input{margin-top:5px}
+.note{font-size:13px;color:#5b6780}
+.scenario{display:inline-block;background:#eef2fb;border-radius:4px;padding:2px 8px;font-size:12px;color:#2457d6;margin-bottom:8px}
+.expect{font-size:13px;background:#fff8e6;border:1px solid #f1d98b;border-radius:6px;padding:8px 10px;margin-top:16px}
+#demo-result{margin-top:16px;padding:10px 12px;border-radius:6px;background:#e7f7ec;border:1px solid #9ad5ab;display:none}

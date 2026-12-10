@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dynamic Form – Loads late</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>Dynamic Form</strong></header>
+<main><div class="card"><span class="scenario">11 · Dynamically generated form</span>
+
+<h1>Join the waitlist</h1><p>Subscribe to our newsletter. The form below is created by JavaScript.</p>
+<div id="mount"><em>Loading form…</em></div>
+<button id="more" type="button" style="background:#555">Add another field now</button>
+<script>
+setTimeout(function(){
+  document.getElementById('mount').innerHTML = '<form action="/waitlist" method="post" id="dyn"><label for="e">Email</label><input id="e" name="email" type="email"><button type="submit">Join</button></form>';
+}, 2000);
+document.getElementById('more').addEventListener('click', function(){
+  var f = document.getElementById('dyn'); if(!f) return alert('Wait for the form to load');
+  var l = document.createElement('label'); l.textContent = 'Aadhaar number'; var i = document.createElement('input'); i.name='aadhaar'; i.type='text';
+  f.insertBefore(l, f.querySelector('button')); f.insertBefore(i, f.querySelector('button'));
+});
+</script>
+<p class="expect"><b>Expected FormGuard result:</b> A form is injected 2 s after load. FormGuard should detect it via MutationObserver, then flag the injected Aadhaar field.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

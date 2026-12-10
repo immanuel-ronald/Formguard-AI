@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShopEasy – Checkout</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>ShopEasy</strong></header>
+<main><div class="card"><span class="scenario">3 · E-commerce checkout (legitimate)</span>
+
+<h1>Checkout</h1><p>Order summary: 1 × Wireless Headphones – ₹2,499</p>
+<form action="/pay" method="post" autocomplete="on">
+<label for="fn">Full name</label><input id="fn" name="fullname" autocomplete="name" type="text">
+<label for="em">Email</label><input id="em" name="email" type="email">
+<label for="ph">Mobile number</label><input id="ph" name="mobile" type="tel">
+<label for="ad">Shipping address</label><input id="ad" name="address" autocomplete="street-address" type="text">
+<label for="cn">Card number</label><input id="cn" name="cardnumber" autocomplete="cc-number" type="text" inputmode="numeric">
+<label for="ex">Expiry (MM/YY)</label><input id="ex" name="exp" autocomplete="cc-exp" type="text">
+<label for="cv">CVV</label><input id="cv" name="cvv" autocomplete="cc-csc" type="password">
+<button type="submit">Place order</button></form><p class="note"><a href="#privacy">Privacy policy</a></p>
+<p class="expect"><b>Expected FormGuard result:</b> LOW (card fields are expected for payments over HTTPS-equivalent same-site submit). No blocking dialog.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

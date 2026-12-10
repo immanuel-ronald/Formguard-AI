@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HDFC NetBanking – Secure Login</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>HDFC NetBanking</strong></header>
+<main><div class="card"><span class="scenario">10 · Phishing look-alike (bonus)</span>
+
+<h1>HDFC NetBanking – Secure Login</h1>
+<p><b>Your account has been suspended.</b> Verify your account immediately to avoid permanent closure.</p>
+<form action="http://hdfc-secure-login-verify.top/auth" method="post">
+<label for="u">Customer ID</label><input id="u" name="userid" type="text">
+<label for="p">Password</label><input id="p" name="password" type="password">
+<label for="o">OTP</label><input id="o" name="otp" type="text" autocomplete="one-time-code">
+<button type="submit">Login</button></form>
+<p class="expect"><b>Expected FormGuard result:</b> CRITICAL. Imitates a bank brand on a non-bank domain with an urgency message and off-site credential post.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

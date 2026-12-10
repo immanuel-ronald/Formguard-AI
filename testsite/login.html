@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MyShop – Sign in</title><link rel="stylesheet" href="assets/site.css"></head>
+<body><header class="site"><a href="index.html">← FormGuard test site</a><strong>MyShop</strong></header>
+<main><div class="card"><span class="scenario">1 · Normal login form</span>
+
+<h1>Sign in to MyShop</h1>
+<form action="/session" method="post">
+<label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username">
+<label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password">
+<label class="check"><input type="checkbox" name="remember"> Remember me</label>
+<input type="hidden" name="csrf_token" value="abc123">
+<button type="submit">Sign in</button></form>
+<p class="note"><a href="#privacy">Privacy policy</a></p>
+<p class="expect"><b>Expected FormGuard result:</b> LOW. No warning dialog.</p></div>
+<p class="note">Controlled test page. Submissions are cancelled locally by <code>assets/demo.js</code>; nothing is transmitted.</p></main>
+<script src="assets/demo.js"></script></body></html>

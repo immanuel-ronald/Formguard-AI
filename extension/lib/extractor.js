@@ -40,12 +40,12 @@
     return null;
   }
 
-  function textOf(node, max) { return clip(node && node.textContent, max || 120); }
+  function textOf(node, max) { return node ? snippet(node, max || 120) : ''; }
   function labelFor(el, doc) {
     let t = '';
     const id = el.getAttribute('id');
     if (el.labels && el.labels.length) t = Array.from(el.labels).map(l => textOf(l, 120)).join(' ');
-    else if (id) { const w = doc.defaultView; const esc = w && w.CSS && w.CSS.escape ? w.CSS.escape(id) : id.replace(/["\\]/g, ''); const l = doc.querySelector('label[for="' + esc + '"]'); if (l) t = textOf(l, 120); }
+    else if (id) { const l = Array.from(doc.querySelectorAll('label[for]')).find(label => label.htmlFor === id); if (l) t = textOf(l, 120); }
     if (!t) { const l = el.closest && el.closest('label'); if (l) t = textOf(l, 120); }
     if (!t) t = clip(el.getAttribute('aria-label'), 120);
     if (!t) {
@@ -53,9 +53,11 @@
       t = ids.map(i => { const n = doc.getElementById(i); return n ? textOf(n, 80) : ''; }).join(' ').trim();
     }
     if (!t) t = clip(el.getAttribute('title'), 120);
+    if (el.type === 'hidden') return clip(t, 120);
+    if (!t) t = clip(el.getAttribute('placeholder'), 80);
     if (!t) { const td = el.closest && el.closest('td'); const prev = td && td.previousElementSibling; if (prev) t = textOf(prev, 80); }
     if (!t) {
-      const p = el.previousElementSibling; if (p && /^(LABEL|SPAN|DIV|B|STRONG|P)$/.test(p.tagName) && p.textContent.length < 80) t = textOf(p, 80);
+      const p = el.previousElementSibling; if (p && /^(LABEL|SPAN|DIV|B|STRONG|P)$/.test(p.tagName) && !p.children.length && !p.closest('[contenteditable], [role=textbox]') && textOf(p, 81).length < 80) t = textOf(p, 80);
     }
     return clip(t.replace(/[*:]+\s*$/, ''), 120);
   }
@@ -65,7 +67,7 @@
     const w = doc.createTreeWalker(node, 4 /* SHOW_TEXT */, null);
     let len = 0, n;
     while ((n = w.nextNode()) && len < max) {
-      const p = n.parentElement; if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION)$/.test(p.tagName)) continue;
+      const p = n.parentElement; if (!p || p.closest('script,style,noscript,template,option,textarea,input,[contenteditable],[role=textbox]')) continue;
       const t = n.nodeValue.replace(/\s+/g, ' ').trim(); if (t) { out.push(t); len += t.length + 1; }
     }
     return clip(out.join(' '), max);
@@ -87,7 +89,7 @@
     const radioSeen = new Map();
     for (const el of controls) {
       const tag = el.tagName.toLowerCase();
-      const type = tag === 'input' ? (el.getAttribute('type') || 'text').toLowerCase() : tag;
+      const type = tag === 'input' ? (el.getAttribute('type') || 'text').toLowerCase() : el.getAttribute('role') || tag;
       if (SKIP_TYPES.has(type) || el.disabled) continue;
       if (type === 'checkbox') {
         const t = labelFor(el, doc) || textOf(el.parentElement, 300);
@@ -118,16 +120,18 @@
   }
 
   function extractForm(form, index, doc, win, layout) {
+    const custom = '[role=textbox],[role=combobox],[role=listbox],[contenteditable=true]';
     const controls = Array.from(form.elements).filter(e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName));
+    controls.push(...Array.from(form.querySelectorAll(custom)).filter(el => el.closest('form') === form && !el.matches('input,select,textarea') && !el.querySelector('input,select,textarea')));
     const c = extractControls(controls, doc, win, layout);
-    const submits = Array.from(form.querySelectorAll('button, input[type=submit], input[type=image]'));
+    const submits = Array.from(form.querySelectorAll('button:not([type=reset]), input[type=submit], input[type=image], [role=button]'));
     const alt = submits.map(b => b.getAttribute('formaction')).filter(Boolean).slice(0, 3);
     return {
       el: form, elements: c.elements, consentEls: c.consentEls,
       meta: {
         index, id: clip(form.getAttribute('id'), 60), name: clip(form.getAttribute('name'), 60),
         actionRaw: form.getAttribute('action'), altActions: alt, method: (form.getAttribute('method') || 'get').toLowerCase(),
-        heading: headingFor(form), submitLabels: submits.map(b => clip(b.tagName === 'INPUT' ? b.getAttribute('value') : b.textContent, 40)).filter(Boolean).slice(0, 4),
+        heading: headingFor(form), submitLabels: submits.map(b => clip(b.tagName === 'INPUT' ? b.getAttribute('value') : textOf(b, 40), 40)).filter(Boolean).slice(0, 4),
         textSnippet: snippet(form, 600), hasTextarea: !!form.querySelector('textarea'), fields: c.fields, consents: c.consents, orphan: false
       }
     };
@@ -146,7 +150,7 @@
     const forms = [];
     Array.from(doc.forms).forEach(f => { const r = extractForm(f, forms.length, doc, win, layout); if (r.meta.fields.length || r.meta.consents.length) forms.push(r); });
     // inputs that live outside any <form> (typical for SPAs)
-    const orphans = Array.from(doc.querySelectorAll('input, select, textarea')).filter(e => !e.form);
+    const orphans = Array.from(doc.querySelectorAll('input, select, textarea, [role=textbox], [role=combobox], [role=listbox], [contenteditable=true]')).filter(e => !e.form && !e.closest('form') && !e.querySelector('input,select,textarea'));
     if (orphans.length) {
       const c = extractControls(orphans, doc, win, layout);
       if (c.fields.some(f => !f.hidden)) forms.push({ el: null, elements: c.elements, consentEls: c.consentEls, meta: { index: forms.length, id: '', name: '(inputs outside a <form>)', actionRaw: null, altActions: [], method: 'post', heading: '', submitLabels: [], textSnippet: snippet(doc.body, 600), hasTextarea: orphans.some(e => e.tagName === 'TEXTAREA'), fields: c.fields, consents: c.consents, orphan: true } });

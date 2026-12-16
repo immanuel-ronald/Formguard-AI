@@ -27,19 +27,31 @@ async function recordHistory(state) {
   await chrome.storage.local.set({ fg_history: fg_history.slice(0, 100) });
 }
 
-async function callBackend(payload) {
+async function callBackend(payload, health = false) {
   const s = await S.get();
-  if (!s.aiEnabled) return { ok: false, reason: 'disabled' };
+  if (!health && !s.aiEnabled) return { ok: false, reason: 'disabled' };
+  if (!s.backendUrl) return { ok: false, reason: 'not_configured' };
   if (!S.backendAllowed(s.backendUrl)) return { ok: false, reason: 'bad_backend_url' };
   const origin = new URL(s.backendUrl).origin + '/*';
   if (!(await chrome.permissions.contains({ origins: [origin] }))) return { ok: false, reason: 'permission_needed' };
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
   try {
     const headers = { 'Content-Type': 'application/json' };
     if (s.apiToken) headers['X-FormGuard-Token'] = s.apiToken;
-    const res = await fetch(s.backendUrl + '/analyze', { method: 'POST', headers, body: JSON.stringify({ form: payload }), signal: ctl.signal, credentials: 'omit' });
+    const options = { redirect: 'error', signal: ctl.signal, credentials: 'omit' };
+    // Identify the service before disclosing metadata or a private access token.
+    const identity = await fetch(s.backendUrl + '/health', options);
+    if (!identity.ok) return { ok: false, reason: 'http_' + identity.status };
+    const info = await identity.json();
+    if (info?.service !== 'formguard' || info.status !== 'ok') return { ok: false, reason: 'wrong_service' };
+    if (health) {
+      const check = await fetch(s.backendUrl + '/connection', { ...options, headers });
+      return check.ok ? { ok: true, reason: info.ai_available ? 'connected' : 'not_configured' } : { ok: false, reason: 'http_' + check.status };
+    }
+    const res = await fetch(s.backendUrl + '/analyze', { ...options, method: 'POST', headers, body: JSON.stringify({ form: payload }) });
     if (!res.ok) return { ok: false, reason: 'http_' + res.status };
     const d = await res.json();
+    if (typeof d?.ai_available !== 'boolean' || !Array.isArray(d.fields) || !Array.isArray(d.findings)) return { ok: false, reason: 'bad_response' };
     if (typeof d !== 'object' || d === null || typeof d.summary !== 'string') return { ok: false, reason: 'bad_response' };
     return { ok: true, data: d };
   } catch (e) { return { ok: false, reason: e.name === 'AbortError' ? 'timeout' : 'unreachable' }; }
@@ -57,6 +69,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         await setBadge(sender.tab.id, state, s);
         await recordHistory(state);
         sendResponse({ ok: true });
+      } else if (msg.type === 'FG_TEST_CONNECTION') {
+        sendResponse(await callBackend(null, true));
       } else if (msg.type === 'FG_AI_ANALYZE') {
         if (JSON.stringify(msg.payload || {}).length > MAX_PAYLOAD) return sendResponse({ ok: false, reason: 'too_large' });
         sendResponse(await callBackend(msg.payload));

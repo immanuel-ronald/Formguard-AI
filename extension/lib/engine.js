@@ -8,6 +8,7 @@
 
   // ---------------------------------------------------------------- taxonomy
   const CATS = {
+    academic_id: { label: 'Academic identifier', sens: 35, misuse: 'links the submission to a student record' },
     password:    { label: 'Password', sens: 70, misuse: 'could let someone take over your account if it is captured or reused elsewhere' },
     otp:         { label: 'One-time passcode (OTP)', sens: 75, misuse: 'can be used to approve logins or payments in your name' },
     aadhaar:     { label: 'Aadhaar number', sens: 90, misuse: 'is a permanent national ID that can enable identity fraud and fake KYC' },
@@ -33,6 +34,10 @@
   const CRED = ['password', 'otp', 'card_number', 'card_cvv', 'aadhaar', 'pan', 'bank_account', 'gov_id'];
 
   const PURPOSES = {
+    assignment: { label: 'Academic assignment', expected: ['name', 'academic_id', 'free_text'], plausible: ['email'] },
+    student: { label: 'Student registration', expected: ['name', 'academic_id', 'email'], plausible: ['phone', 'address', 'dob'] },
+    job: { label: 'Job application', expected: ['name', 'email', 'phone', 'free_text'], plausible: ['address'] },
+    event: { label: 'Event registration', expected: ['name', 'email'], plausible: ['phone', 'free_text'] },
     login:      { label: 'Sign-in', expected: ['username', 'email', 'password', 'otp'], plausible: ['phone'] },
     signup:     { label: 'Account registration', expected: ['name', 'email', 'password', 'username', 'phone'], plausible: ['dob', 'address', 'demographic', 'otp', 'free_text'] },
     newsletter: { label: 'Newsletter / email subscription', expected: ['email'], plausible: ['name', 'free_text'] },
@@ -67,6 +72,7 @@
     'street-address': 'address', 'address-line1': 'address', 'address-line2': 'address', 'address-level1': 'address', 'address-level2': 'address', 'postal-code': 'address', 'country': 'address', 'country-name': 'address'
   };
   const RULES = [
+    ['academic_id', /\b(reg(istration)?|roll|enrol(l)?ment) (number|no|num)\b|\bstudent id\b/],
     ['aadhaar', /aadh?a+r|adhaar|aadhar|uidai|\buid\b|\bvid\b/],
     ['pan', /\bpan\b|permanent account/],
     ['gov_id', /\bssn\b|social security|passport|driving licen[cs]e|driver'?s licen[cs]e|\bdl no\b|voter id|\bepic\b|national id|\bnin\b|tax id|government id|govt id|id proof|identity (number|proof)|ration card/],
@@ -110,7 +116,11 @@
   }
   function decorateField(f) {
     const cat = classifyField(f);
-    return Object.assign({}, f, { category: cat, categoryLabel: CATS[cat].label, sensitivity: CATS[cat].sens });
+    const parts = String(f.label || '').split(/\s+(?:and|&)\s+|[,/]/i);
+    const categories = [...new Set([cat, ...parts.map(label => classifyField({ label }))])].filter(c => c !== 'other');
+    if (!categories.length) categories.push(cat);
+    const primary = categories.reduce((a, b) => CATS[a].sens >= CATS[b].sens ? a : b);
+    return Object.assign({}, f, { category: primary, categories, categoryLabel: categories.map(c => CATS[c].label).join(' + '), sensitivity: CATS[primary].sens });
   }
 
   // ------------------------------------------------------------- URL analysis
@@ -135,6 +145,15 @@
     'google.com': 'Google', 'microsoftonline.com': 'Microsoft', 'apple.com': 'Apple'
   };
   const PHISHY_WORDS = /(login|verify|secure|update|account|confirm|wallet|signin|kyc|support|helpdesk)/;
+
+  function platformFor(host, path) {
+    if (host === 'docs.google.com' && /^\/forms(?:\/|$)/.test(path)) return 'Google Forms';
+    if (['forms.office.com', 'forms.microsoft.com', 'forms.cloud.microsoft'].includes(host)) return 'Microsoft Forms';
+    for (const [domain, name] of [['typeform.com', 'Typeform'], ['jotform.com', 'Jotform'], ['surveymonkey.com', 'SurveyMonkey']]) {
+      if (host === domain || host.endsWith('.' + domain)) return name;
+    }
+    return null;
+  }
 
   function analyzeDestination(actionRaw, page) {
     const base = page.baseUrl || page.url || 'http://localhost/';
@@ -248,7 +267,18 @@
     if (meta.hasTextarea) add('contact', 2, 'message box');
     if (count(/survey|questionnaire|poll|feedback form/, full)) add('survey', 3, 'survey wording');
     if (vis.length === 1 && (vis[0].type === 'search' || /search/.test(norm(vis[0].name + ' ' + vis[0].label + ' ' + vis[0].placeholder)) || /search/.test(ctx))) add('search', 4, 'single search box');
-    const order = ['checkout', 'government', 'banking', 'healthcare', 'signup', 'login', 'newsletter', 'contact', 'survey', 'search'];
+    const clues = full + ' ' + norm(vis.map(f => f.label).join(' '));
+    for (const [id, pattern] of [
+      ['assignment', /\b(assignment|coursework|homework)\b/],
+      ['student', /\b(student registration|student enrol+l?ment|course registration)\b/],
+      ['job', /\b(job application|apply for (a |this )?(job|position)|upload (your )?(cv|resume))\b/],
+      ['event', /\b(event registration|register for (the |an? )?(event|conference|workshop)|rsvp)\b/]
+    ]) {
+      const match = clues.match(pattern);
+      if (match) add(id, 5, 'Wording: ' + match[0]);
+    }
+    if (sc.assignment && cats.includes('academic_id')) add('assignment', 2, 'student identifier requested');
+    const order = ['assignment', 'student', 'job', 'event', 'checkout', 'government', 'banking', 'healthcare', 'signup', 'login', 'newsletter', 'contact', 'survey', 'search'];
     let best = 'unknown', bs = 0;
     for (const id of order) if ((sc[id] || 0) > bs) { best = id; bs = sc[id]; }
     if (bs < 3) best = 'unknown';
@@ -302,7 +332,7 @@
     const crit = [];
     const add = (id, title, detail, points, extra) => { if (points > 0 || (extra && extra.keep)) findings.push(Object.assign({ id, title, detail, points, severity: sevFor(points), source: 'rules', fieldRefs: [] }, extra || {})); };
 
-    const relevant = fields.filter(f => !(f.hidden && f.hiddenKind === 'type' && BENIGN_HIDDEN.test(f.name || '')));
+    const relevant = fields.filter(f => !(f.hidden && f.hiddenKind === 'type' && f.sensitivity < 15 && BENIGN_HIDDEN.test(f.name || '')));
     const shown = fields.filter(f => !f.hidden);
     const concealed = fields.filter(f => f.hidden && f.hiddenKind === 'concealed');
     const sensFields = relevant.filter(f => f.sensitivity >= 50 && (!f.hidden || f.hiddenKind !== 'collapsed'));
@@ -317,6 +347,7 @@
       const pts = Math.round(f.sensitivity * FACTOR[f.relevance]);
       f.points = pts; f.reasons = [];
       const cat = CATS[f.category];
+      if (purpose.id === 'assignment' && f.categories.includes('academic_id')) f.reasons.push('A registration number can associate submitted work with a student record. Verify the creator with your institution.');
       if (f.relevance === 'unexpected') f.reasons.push(`${f.categoryLabel} is not normally needed for a ${P.label.toLowerCase()} form${cat.misuse ? ' — it ' + cat.misuse : ''}.`);
       else if (f.relevance === 'unverified') f.reasons.push(`${f.categoryLabel} was requested but the form's purpose is unclear, so its relevance can't be confirmed.`);
       else if (f.relevance === 'plausible') f.reasons.push(`${f.categoryLabel} is optional or only sometimes needed for ${P.label.toLowerCase()}; share it only if you're comfortable.`);
@@ -338,12 +369,14 @@
         f.reasons.push(p <= 6 ? 'Invisible input — often an anti-spam honeypot, but it is still not shown to you.' : `Invisible ${f.categoryLabel.toLowerCase()} input: browser autofill can fill fields you can't see, sending that data without you noticing.`);
       } else if (f.hiddenKind === 'collapsed') {
         p = 0; hid.collapsed++; f.reasons.push('Not currently displayed (e.g. a later step or collapsed section).');
-      } else if (!BENIGN_HIDDEN.test(f.name || '')) {
+      } else if (!BENIGN_HIDDEN.test(f.name || '') || f.sensitivity >= 15 || TRACKING.test(n)) {
         if (f.hiddenUrlHost && REDIRECT.test(n) && registrable(f.hiddenUrlHost) !== registrable(host)) { p = 15; hid.redirect++; f.reasons.push(`Hidden field points to another site (${f.hiddenUrlHost}) — the form may redirect you after submission.`); }
         else if (TRACKING.test(n)) { p = 8; hid.tracking++; f.reasons.push('Hidden field looks like it collects device or profile data.'); }
         else if (f.sensitivity >= 15) { p = 8; hid.type++; f.reasons.push(`Hidden field carries ${f.categoryLabel.toLowerCase()} data you can't see or edit.`); }
         else hid.type++;
-      } else f.reasons.push('Standard hidden form plumbing (e.g. anti-forgery token).');
+      }
+      f.hiddenRole = p ? 'Potentially suspicious hidden field' : /csrf|xsrf|nonce|authenticity/i.test(n) ? 'Possible anti-forgery mechanism' : /session|sid\b/i.test(n) ? 'Possible session field' : BENIGN_HIDDEN.test(f.name || '') ? 'Application metadata' : 'Hidden submission field';
+      if (!f.reasons.length) f.reasons.push('Inferred from field metadata. Its contents and use are unverified.');
       f.points = p; hiddenPts += p; if (p >= 5) hRefs.push(f.ref);
     }
     hiddenPts = Math.min(hiddenPts, 35);
@@ -415,11 +448,11 @@
     }
 
     const a = {
-      formId: meta.id || meta.name || ('form-' + meta.index), index: meta.index, orphan: !!meta.orphan, heading: meta.heading || '',
+      platform: platformFor(host, page.pathname || ''), formId: meta.id || meta.name || ('form-' + meta.index), index: meta.index, orphan: !!meta.orphan, heading: meta.heading || '',
       purpose, destination: dest, method: meta.method || 'get', fields, consents, findings: findings.sort((x, y) => y.points - x.points), criticalFlags: crit,
       rulesScore: score, aiPoints: 0, score, level: levelFor(score), submitLabels: meta.submitLabels || [], ai: null,
       stats: {
-        fields: fields.length, visibleFields: shown.length, hiddenFields: fields.filter(f => f.hidden && f.hiddenKind !== 'collapsed').length,
+        fields: fields.length, visibleFields: shown.length, hiddenFields: fields.filter(f => f.hidden).length,
         concealedFields: concealed.length, sensitiveFields: shown.filter(f => f.sensitivity >= 60).length, suspiciousFields: fields.filter(f => f.suspicious).length, consents: consents.length
       },
       brand: brand ? brand.brand : null, urgent
@@ -466,14 +499,14 @@
     return {
       score, level, forms: as.length, fields: sum('fields'), sensitiveFields: sum('sensitiveFields'), suspiciousFields: sum('suspiciousFields'), hiddenFields: sum('hiddenFields'),
       topFindings: findings.slice(0, 4).map(f => ({ title: f.title, detail: f.detail, severity: f.severity, points: f.points, source: f.source })),
-      recommendations: as.length ? recs : ['No forms on this page.'],
-      status: !as.length ? 'No forms detected' : ({ LOW: 'Looks safe', MEDIUM: 'Review recommended', HIGH: 'Risky — be careful', CRITICAL: 'Critical risk indicators' })[level],
-      disclaimer: 'Scores are risk indicators based on form structure, not proof that a site is safe or malicious.'
+      recommendations: as.length ? recs : ['No forms detected in the main page.'],
+      status: !as.length ? 'Insufficient scan coverage' : ({ LOW: 'Low observed risk', MEDIUM: 'Moderate observed risk', HIGH: 'High observed risk', CRITICAL: 'Critical risk indicators detected' })[level],
+      disclaimer: 'Scores summarize observed form characteristics using heuristics. They are not proof of safety or a verified probability of malicious activity.'
     };
   }
 
   // -------------------------------------------------------------- AI hand-off
-  const clip = (s, n) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  const clip = (s, n) => String(s || '').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b[A-Z]{5}\d{4}[A-Z]\b|\b(?:\d[ -]?){6,19}\b|\b(?:sk-|gsk_)[\w-]{12,}/gi, '[redacted]').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   /** Metadata only. No entered values ever exist in `meta`, and nothing beyond the hostname leaves the page. */
   function buildAIPayload(a, meta, page) {
     return {

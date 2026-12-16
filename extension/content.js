@@ -17,7 +17,8 @@
   let timer = null, scanning = false, host = null, shadow = null, badge = null;
 
   // ------------------------------------------------------------------ helpers
-  const sig = r => { const s = JSON.stringify([r.meta.fields.map(f => [f.type, f.name, f.label, f.hidden, f.hiddenKind]), r.meta.consents.map(c => [c.text, c.preselected]), r.meta.actionRaw, r.meta.method]); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h >>> 0); };
+  let generation = 0;
+  const signature = (rules, meta) => JSON.stringify(E.buildAIPayload(rules, meta, page));
   const sendBg = msg => new Promise(res => { try { chrome.runtime.sendMessage(msg, r => res(chrome.runtime.lastError ? null : r)); } catch (e) { res(null); } });
   const ours = n => n && (n === host || (n.id && n.id.indexOf('fg-') === 0));
 
@@ -25,7 +26,7 @@
   function extractAll() { const out = X.extractPage(document, window); page = out.page; return out.forms; }
   function build(raw) {
     return raw.map(r => {
-      const rules = E.analyzeForm(r.meta, page); const s = sig(r);
+      const rules = E.analyzeForm(r.meta, page); const s = signature(rules, r.meta);
       const cached = aiCache.get(s);
       const analysis = settings.aiEnabled && cached && cached.status === 'done' ? E.mergeAI(rules, cached.data) : rules;
       return { el: r.el, elements: r.elements, consentEls: r.consentEls, meta: r.meta, rules, analysis, sig: s };
@@ -36,7 +37,7 @@
     try {
       if (!settings.enabled) { records = []; clearHighlights(); renderBadge(); publish(); return; }
       records = build(extractAll());
-      applyHighlights(); renderBadge(); publish();
+      updateAIStatus(); applyHighlights(); renderBadge(); publish();
       if (settings.aiEnabled) requestAI();
     } catch (e) { /* never break the host page */ }
     finally { scanning = false; }
@@ -47,7 +48,7 @@
     const analyses = records.map(r => r.analysis);
     return {
       url: page ? page.url : location.origin + location.pathname, host: location.hostname, title: page ? page.title : '', protocol: location.protocol, scannedAt: Date.now(),
-      protection: settings.enabled, hasPrivacyLink: page ? page.hasPrivacyLink : false, ai: { enabled: settings.aiEnabled, status: aiState.status, note: aiState.note },
+      embeddedFrames: document.querySelectorAll('iframe, frame').length, protection: settings.enabled, hasPrivacyLink: page ? page.hasPrivacyLink : false, ai: { enabled: settings.aiEnabled, status: aiState.status, note: aiState.note },
       page: E.analyzePage(analyses, page || {}), forms: analyses
     };
   }
@@ -55,12 +56,16 @@
 
   // ------------------------------------------------------------- AI (optional)
   async function requestAI() {
+    const current = generation;
     const pending = records.filter(r => { const c = aiCache.get(r.sig); return !c; });
     if (!pending.length) { updateAIStatus(); return; }
-    aiState = { status: 'pending', note: 'Analysing with AI…' }; publish();
+    aiState = { status: 'pending', note: S.serviceStatus('pending') }; publish();
     for (const r of pending) {
+      if (current !== generation) return;
+      if (aiCache.has(r.sig)) continue;
       aiCache.set(r.sig, { status: 'loading' });
       const res = await sendBg({ type: 'FG_AI_ANALYZE', payload: E.buildAIPayload(r.rules, r.meta, page) });
+      if (current !== generation) return;
       if (res && res.ok) aiCache.set(r.sig, { status: 'done', data: res.data });
       else aiCache.set(r.sig, { status: 'failed', reason: res ? res.reason : 'no_response' });
     }
@@ -69,12 +74,17 @@
   function extractAllCached() { return records.map(r => ({ el: r.el, elements: r.elements, consentEls: r.consentEls, meta: r.meta })); }
   function updateAIStatus() {
     const cs = records.map(r => aiCache.get(r.sig)).filter(Boolean);
-    const failed = cs.find(c => c.status === 'failed');
-    const done = cs.find(c => c.status === 'done');
-    if (!settings.aiEnabled) aiState = { status: 'off', note: 'AI analysis is off — using the local rule engine.' };
-    else if (done && !done.data.ai_available) aiState = { status: 'fallback', note: 'AI unavailable: the backend has no model configured. Showing rule-based analysis.' };
-    else if (done) aiState = { status: 'ready', note: 'AI analysis active (' + (done.data.provider || 'llm') + ').' };
-    else if (failed) aiState = { status: 'offline', note: ({ unreachable: 'Backend not reachable', permission_needed: 'Permission needed for backend URL (open Detailed Analysis → Settings)', bad_backend_url: 'Backend URL must be https (or loopback)', timeout: 'Backend timed out' })[failed.reason] ? ({ unreachable: 'Backend not reachable', permission_needed: 'Permission needed for backend URL (open Detailed Analysis → Settings)', bad_backend_url: 'Backend URL must be https (or loopback)', timeout: 'Backend timed out' })[failed.reason] + ' — using rule-based analysis.' : 'AI unavailable (' + failed.reason + ') — using rule-based analysis.' };
+    const failure = cs.find(c => c.status === 'failed' || (c.status === 'done' && !c.data.ai_available));
+    let status;
+    if (!settings.aiEnabled) status = 'disabled';
+    else if (!settings.backendUrl) status = 'not_configured';
+    else if (failure) status = failure.reason || failure.data.failure_code || 'provider_unavailable';
+    else if (cs.some(c => c.status === 'loading')) status = 'pending';
+    else if (cs.some(c => c.status === 'done')) status = 'ready';
+    else status = 'idle';
+    const note = status === 'idle' ? 'AI enabled. Awaiting analysis.' : S.serviceStatus(status);
+    aiState = { status, note: note + (failure ? ' Local analysis remains active.' : '') };
+
   }
 
   // ------------------------------------------------------------- highlighting
@@ -174,7 +184,7 @@ button:hover{background:#1b2a4a}button:focus-visible{outline:2px solid #22d3ee;o
       const form = e.target; if (!(form instanceof HTMLFormElement)) return;
       if (approved.has(form)) { approved.delete(form); return; }
       const raw = extractAll().find(r => r.el === form); if (!raw) return;
-      const rules = E.analyzeForm(raw.meta, page); const s = sig(raw); const c = aiCache.get(s);
+      const rules = E.analyzeForm(raw.meta, page); const s = signature(rules, raw.meta); const c = aiCache.get(s);
       const analysis = settings.aiEnabled && c && c.status === 'done' ? E.mergeAI(rules, c.data) : rules;
       const rec = { el: form, elements: raw.elements, meta: raw.meta, analysis };
       const hit = ORDER[analysis.level] >= ORDER[settings.warnAt] || analysis.criticalFlags.length > 0;
@@ -188,14 +198,14 @@ button:hover{background:#1b2a4a}button:focus-visible{outline:2px solid #22d3ee;o
   // -------------------------------------------------------------- lifecycle
   chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (sender.id !== chrome.runtime.id || !msg) return false;
-    if (msg.type === 'FG_RESCAN') { aiCache.clear(); scan(); respond({ ok: true }); }
+    if (msg.type === 'FG_RESCAN') { generation++; aiCache.clear(); scan(); respond({ ok: true }); }
     else if (msg.type === 'FG_GET_STATE') respond(state());
     return false;
   });
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local' || !ch[S.KEY]) return;
     const prev = settings; settings = S.sanitize(ch[S.KEY].newValue);
-    if (prev.aiEnabled !== settings.aiEnabled) { aiCache.clear(); if (!settings.aiEnabled) aiState = { status: 'off', note: 'AI analysis is off — using the local rule engine.' }; }
+    if (['enabled', 'aiEnabled', 'backendUrl', 'apiToken'].some(k => prev[k] !== settings[k])) { generation++; aiCache.clear(); if (!settings.aiEnabled) aiState = { status: 'off', note: 'AI analysis is off — using the local rule engine.' }; }
     scan();
   });
 
@@ -204,10 +214,10 @@ button:hover{background:#1b2a4a}button:focus-visible{outline:2px solid #22d3ee;o
     document.addEventListener('submit', onSubmit, true);
     scan();
     const mo = new MutationObserver(muts => {
-      if (muts.every(m => ours(m.target) || (m.target.id === 'fg-style') || [...m.addedNodes, ...m.removedNodes].every(n => ours(n)))) return;
+      if (muts.every(m => ours(m.target) || (m.target.id === 'fg-style') || (m.type === 'childList' && [...m.addedNodes, ...m.removedNodes].every(n => ours(n))))) return;
       schedule();
     });
-    mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'type', 'action', 'method', 'name', 'disabled'] });
+    mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'type', 'action', 'method', 'name', 'disabled', 'placeholder', 'aria-label', 'aria-labelledby', 'autocomplete', 'required', 'formaction', 'role'] });
     window.addEventListener('load', schedule, { once: true });
   }
   init();

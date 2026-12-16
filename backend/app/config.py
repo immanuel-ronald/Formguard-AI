@@ -24,11 +24,14 @@ class Settings:
 
 
 def load_settings() -> Settings:
+    token = os.getenv("FORMGUARD_API_TOKEN", "").strip()
+    if os.getenv("FORMGUARD_ENV") == "production" and not token:
+        raise ValueError("Production requires FORMGUARD_API_TOKEN behind an authenticated gateway")
     return Settings(
         api_key=os.getenv("OPENAI_API_KEY", "").strip(),
         base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
         model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-        token=os.getenv("FORMGUARD_API_TOKEN", "").strip(),
+        token=token,
         cors_origins=tuple(o.strip() for o in os.getenv("FORMGUARD_CORS_ORIGINS", "").split(",") if o.strip()),
         cache_enabled=_b("FORMGUARD_CACHE", "1"),
         cache_db=os.getenv("FORMGUARD_CACHE_DB", "formguard_cache.db"),

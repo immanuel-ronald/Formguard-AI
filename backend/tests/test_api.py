@@ -141,3 +141,43 @@ def test_sanitize_strips_markup_and_control_chars():
     f = FormMeta(host="a.example", page_title="<script>alert(1)</script>Hello\x00\u202eWorld", purpose_guess="unknown")
     s, hit = sanitize_form(f)
     assert "<" not in s.page_title and "\x00" not in s.page_title and "\u202e" not in s.page_title and hit is False
+
+@pytest.mark.parametrize("status,code", [(401, "provider_auth"), (404, "provider_route_or_model"), (429, "rate_limited"), (503, "provider_unavailable")])
+def test_provider_http_errors_are_distinct_from_backend_errors(tmp_path, status, code):
+    import httpx
+    async def fail(form, settings):
+        response = httpx.Response(status, request=httpx.Request("POST", "https://provider.invalid/chat/completions"))
+        response.raise_for_status()
+    c = TestClient(create_app(cfg(tmp_path, api_key="test"), llm_call=fail))
+    result = c.post("/analyze", json=newsletter())
+    assert result.status_code == 200 and result.json()["failure_code"] == code
+    assert c.post("/analyze/analyze", json=newsletter()).status_code == 404
+
+
+def test_health_identity_and_authenticated_connection(tmp_path):
+    c = TestClient(create_app(cfg(tmp_path, token="private")))
+    assert c.get("/health").json()["service"] == "formguard"
+    assert c.get("/connection").status_code == 401
+    assert c.get("/connection", headers={"X-FormGuard-Token": "private"}).status_code == 200
+
+
+@pytest.mark.parametrize("mode,code", [("timeout", "provider_timeout"), ("malformed", "invalid_provider_response")])
+def test_provider_fallback_categories(tmp_path, mode, code):
+    import httpx
+    async def fail(form, settings):
+        if mode == "timeout":
+            raise httpx.ReadTimeout("timed out")
+        return parse_llm_json('{"unexpected":true}')
+    c = TestClient(create_app(cfg(tmp_path, api_key="test"), llm_call=fail))
+    result = c.post("/analyze", json=newsletter()).json()
+    assert not result["ai_available"] and result["failure_code"] == code
+
+
+def test_provider_credit_exhaustion_is_actionable(tmp_path):
+    import httpx
+    async def fail(form, settings):
+        response = httpx.Response(429, request=httpx.Request("POST", "https://provider.invalid"),
+                                  json={"error": {"code": "credit_balance_exhausted"}})
+        response.raise_for_status()
+    result = TestClient(create_app(cfg(tmp_path, api_key="test"), llm_call=fail)).post("/analyze", json=newsletter())
+    assert result.json()["failure_code"] == "provider_quota"

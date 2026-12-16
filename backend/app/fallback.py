@@ -4,6 +4,10 @@ from typing import List
 from .models import AIFinding, FieldVerdict, FormMeta
 
 PURPOSES = {
+    "assignment": ("course assignment", {"name", "academic_id", "free_text"}, {"email"}),
+    "student": ("student registration", {"name", "academic_id", "email"}, {"phone"}),
+    "job": ("job application", {"name", "email", "phone"}, {"address", "free_text"}),
+    "event": ("event registration", {"name", "email"}, {"phone"}),
     "login": ("sign-in", {"username", "email", "password", "otp"}, {"phone"}),
     "signup": ("account registration", {"name", "email", "password", "username", "phone"}, {"dob", "address", "demographic", "otp", "free_text"}),
     "newsletter": ("newsletter subscription", {"email"}, {"name", "free_text"}),

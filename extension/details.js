@@ -11,7 +11,7 @@
 
   async function render() {
     const st = await getState(); const settings = await S.get();
-    main.replaceChildren(overview(st), st && st.forms.length ? formsSection(st) : emptyForms(st), await settingsSection(settings), await historySection(settings));
+    main.replaceChildren(overview(st), st && st.forms.length ? formsSection(st) : emptyForms(st), await settingsSection(settings, st), await historySection(settings));
   }
 
   function overview(st) {
@@ -21,7 +21,7 @@
     const max = Math.max(10, ...all.map(a => a.points));
     return h('section', { id: 'overview' }, h('h2', {}, '1 · Website and overall risk'),
       h('div', { class: 'grid g2' },
-        h('div', { class: 'card hero' }, gauge(p.score, p.level, 150), h('div', {}, h('span', { class: 'chip ' + p.level }, p.forms ? p.level : 'NO FORMS'), h('h1', {}, p.status), h('div', { class: 'muted' }, p.disclaimer))),
+        h('div', { class: 'card hero' }, p.forms ? gauge(p.score, p.level, 150) : null, h('div', {}, h('span', { class: 'chip ' + p.level }, p.forms ? p.level : 'NO FORMS'), h('h1', {}, p.status), h('div', { class: 'muted' }, p.disclaimer))),
         h('div', { class: 'card' }, h('dl', { class: 'kv' },
           h('dt', {}, 'Website'), h('dd', {}, st.host), h('dt', {}, 'Page'), h('dd', {}, st.url), h('dt', {}, 'Title'), h('dd', {}, st.title || '—'),
           h('dt', {}, 'Connection'), h('dd', {}, st.protocol === 'https:' ? '🔒 HTTPS' : '⚠ Not encrypted (' + st.protocol.replace(':', '').toUpperCase() + ')'),
@@ -33,22 +33,23 @@
         h('p', { class: 'note' }, 'Score = sum of points (max 100). Deterministic security rules can set a floor of 80 and AI can only add risk, never remove it.')) : null,
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Recommended actions'), h('ul', { class: 'list' }, p.recommendations.map(r => h('li', {}, r)))));
   }
-  const emptyForms = () => h('section', { id: 'forms' }, h('h2', {}, '2 · Forms'), h('div', { class: 'card empty' }, 'No forms were detected on this page.'));
+  const emptyForms = () => h('section', { id: 'forms' }, h('h2', {}, '2 · Forms'), h('div', { class: 'card empty' }, 'No forms detected in the main page.'));
 
   function formsSection(st) {
-    return h('section', { id: 'forms' }, h('h2', {}, '2 · Form analysis'), st.forms.map(formCard));
+    return h('section', { id: 'forms' }, h('h2', {}, '2 · Form analysis'), st.forms.map(a => formCard(a, st.ai)));
   }
-  function formCard(a) {
+  function formCard(a, service) {
     const d = a.destination;
     return h('div', { class: 'card form-card' },
       h('div', { class: 'form-head' }, h('h3', {}, `Form ${a.index + 1}${a.heading ? ' — ' + a.heading : ''}`), h('span', { class: 'chip ' + a.level }, `${a.level} · ${a.score}`), a.aiPoints ? h('span', { class: 'chip ghost' }, `+${a.aiPoints} from AI`) : null),
       a.criticalFlags.length ? h('div', { class: 'banner', role: 'alert' }, h('b', {}, 'Deterministic security rule triggered: '), a.criticalFlags.map(c => c.title).join(' · ')) : null,
       h('p', {}, a.summary),
+      a.platform ? h('p', {}, 'Hosted on ' + a.platform + '. The form creator’s identity is unverified.') : null,
       h('div', { class: 'grid g2' },
         h('div', {}, h('h3', {}, 'Purpose'), h('dl', { class: 'kv' }, h('dt', {}, 'Looks like'), h('dd', {}, `${a.purpose.label} (${a.purpose.confidence} confidence)`), h('dt', {}, 'Evidence'), h('dd', {}, a.purpose.evidence.join(', ') || '—'), h('dt', {}, 'Method'), h('dd', {}, a.method.toUpperCase()), h('dt', {}, 'Buttons'), h('dd', {}, a.submitLabels.join(', ') || '—'))),
         h('div', {}, h('h3', {}, 'Submission destination'), h('dl', { class: 'kv' }, h('dt', {}, 'Sends to'), h('dd', {}, d.display || '(this page)'), h('dt', {}, 'Relationship'), h('dd', {}, ({ 'same-page': 'Same page', 'same-origin': 'Same origin', 'same-site': 'Same site', 'cross-site': 'Different site' })[d.kind] || d.kind), h('dt', {}, 'Encryption'), h('dd', {}, d.insecure ? '⚠ Plain HTTP' : d.scheme === 'https' ? '🔒 HTTPS' : d.scheme), h('dt', {}, 'Known service'), h('dd', {}, d.knownService || 'No'), h('dt', {}, 'Warning signs'), h('dd', {}, d.flags.length ? d.flags.join(', ') : 'None')))),
       h('h3', {}, `Detected fields (${a.fields.length})`), fieldTable(a),
-      hiddenBlock(a), consentBlock(a), aiBlock(a),
+      hiddenBlock(a), consentBlock(a), aiBlock(a, service),
       h('h3', {}, 'Findings'), h('ul', { class: 'list' }, a.findings.filter(f => f.points > 0 && f.id !== 'routine').map(f => h('li', {}, h('b', {}, f.title, ' ', h('span', { class: 'chip ' + f.severity }, '+' + f.points), f.source === 'ai' ? h('span', { class: 'chip ghost', style: 'margin-left:6px' }, 'AI') : null), h('span', {}, f.detail)))),
       h('h3', {}, 'Recommended actions'), h('ul', { class: 'list' }, a.recommendations.map(r => h('li', {}, r))));
   }
@@ -63,38 +64,51 @@
           h('td', {}, (f.reasons || []).slice(0, 2).join(' ') || '—', f.aiReason ? h('span', { class: 'why ai-note' }, 'AI: ' + f.aiReason) : null)); }))));
   }
   function hiddenBlock(a) {
-    const hs = a.fields.filter(f => f.hidden && !(f.hiddenKind === 'type' && f.points === 0 && /csrf|token|nonce|^__/i.test(f.name || '')));
+    const hs = a.fields.filter(f => f.hidden);
     if (!hs.length) return null;
-    return h('div', {}, h('h3', {}, `Hidden fields (${hs.length})`), h('ul', { class: 'list' }, hs.map(f => h('li', {}, h('b', {}, f.name || f.label || '(unnamed)', ' ', h('span', { class: 'chip ' + (f.hiddenKind === 'concealed' ? 'HIGH' : f.hiddenKind === 'collapsed' ? 'info' : 'MEDIUM') }, f.hiddenKind === 'type' ? 'type=hidden' : f.hiddenKind)), h('span', {}, (f.reasons || []).join(' '))))));
+    return h('div', {}, h('h3', {}, `Hidden fields (${hs.length})`), h('ul', { class: 'list' }, hs.map(f => h('li', {}, h('b', {}, f.name || f.label || '(unnamed)', ' ', h('span', { class: 'chip ' + (f.hiddenKind === 'concealed' ? 'HIGH' : f.hiddenKind === 'collapsed' ? 'info' : 'MEDIUM') }, f.hiddenRole || f.hiddenKind)), h('span', {}, (f.reasons || []).join(' '))))));
   }
   function consentBlock(a) {
     if (!a.consents.length) return h('div', {}, h('h3', {}, 'Consent analysis'), h('p', { class: 'note' }, 'No consent checkboxes found.'));
     const FL = { 'preselected-marketing': 'Pre-ticked marketing', 'preselected-sharing': 'Pre-ticked data sharing', 'misleading-wording': 'Confusing wording', bundled: 'Bundled with terms', 'required-marketing': 'Marketing required' };
     return h('div', {}, h('h3', {}, `Consent analysis (${a.consents.length})`), h('ul', { class: 'list' }, a.consents.map(c => h('li', {}, h('b', {}, '“' + c.text + '”'), h('span', {}, `${c.kind} · ${c.preselected ? 'pre-ticked' : 'not pre-ticked'}${c.required ? ' · required' : ''} `), c.flags.map(f => h('span', { class: 'chip HIGH', style: 'margin-left:4px' }, FL[f] || f)), !c.flags.length ? h('span', { class: 'chip LOW', style: 'margin-left:4px' }, 'No issues') : null))));
   }
-  function aiBlock(a) {
+  function aiBlock(a, service) {
     const ai = a.ai;
     return h('div', {}, h('h3', {}, 'AI-generated explanation'),
-      !ai ? h('p', { class: 'note' }, 'AI analysis is off or has not run. The explanations above come from the local rule engine. Turn on AI analysis in Settings for contextual reasoning.') :
-      ai.status === 'fallback' ? h('p', { class: 'note' }, 'AI unavailable: the backend is running without a model key, so only rule-based explanations are shown.') :
+      !ai || ai.status === 'fallback' ? h('p', { class: 'note' }, service.note || 'Disabled') :
       h('div', { class: 'card', style: 'background:var(--bg2)' }, h('p', { style: 'margin-top:0' }, ai.summary || '—'), (ai.notes || []).map(n => h('p', {}, h('b', {}, n.title + ': '), n.detail)), h('p', { class: 'note' }, `Provider: ${ai.provider}${ai.model ? ' · ' + ai.model : ''}. AI can raise a score but never lower it or override a security rule.`)));
   }
 
-  async function settingsSection(s) {
+  async function settingsSection(s, st) {
     const saveErr = h('p', { class: 'note', role: 'status' });
     const url = h('input', { type: 'text', id: 'url', value: s.backendUrl, 'aria-label': 'Backend URL' });
     const tok = h('input', { type: 'password', id: 'tok', value: s.apiToken, autocomplete: 'off', 'aria-label': 'Backend access token' });
-    const warn = h('select', { id: 'warn', 'aria-label': 'Warn before submit at' }, ['MEDIUM', 'HIGH', 'CRITICAL'].map(v => h('option', { value: v, selected: v === s.warnAt }, v === 'HIGH' ? 'HIGH and above (recommended)' : v + ' and above')));
+    const warn = h('select', { id: 'warn', onchange: e => S.set({ warnAt: e.target.value }), 'aria-label': 'Warn before submit at' }, ['MEDIUM', 'HIGH', 'CRITICAL'].map(v => h('option', { value: v, selected: v === s.warnAt }, v === 'HIGH' ? 'HIGH and above (recommended)' : v + ' and above')));
     const sw = (label, sub, key) => h('div', { class: 'row-sw' }, h('div', {}, h('b', {}, label), h('div', { class: 'note' }, sub)), h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': label, checked: s[key], onchange: async e => { await S.set({ [key]: e.target.checked }); } }), h('i')));
     return h('section', { id: 'settings' }, h('h2', {}, '3 · Settings'), h('div', { class: 'card' },
+      h('h3', {}, 'General settings'),
       sw('Protection', 'Scan forms and warn before risky submissions.', 'enabled'),
       sw('AI contextual analysis', 'Optional. Off by default.', 'aiEnabled'),
       h('div', { class: 'disc' }, h('b', {}, 'What leaves your browser if AI is on: '), 'only hostname, page title, headings, field labels/names/types, and consent wording — never anything you type, and never passwords or OTPs. The metadata goes to the backend URL below, which may forward it to an AI provider you configured. Nothing is sent when AI is off.'),
-      h('div', { class: 'form-row' }, h('label', { for: 'url' }, 'Backend URL'), url),
-      h('div', { class: 'form-row' }, h('label', { for: 'tok' }, 'Access token (optional)'), tok),
       h('div', { class: 'form-row' }, h('label', { for: 'warn' }, 'Warn before submit at'), warn),
       sw('Show page badge', 'Small shield in the corner of pages that contain forms.', 'showBadge'),
       sw('Keep scan history', 'Stores hostname, time and score locally. No page paths or form data.', 'historyEnabled'),
+      h('h3', {}, 'AI service status'),
+      !s.backendUrl ? h('p', {}, 'AI service deployment required for this build.') : null,
+      h('p', { role: 'status' }, !s.aiEnabled ? 'Disabled' : st?.ai.note || 'Awaiting analysis.'),
+      h('button', { class: 'btn', onclick: async e => {
+        const output = e.currentTarget.nextElementSibling;
+        output.textContent = 'Connecting';
+        try { const result = await chrome.runtime.sendMessage({ type: 'FG_TEST_CONNECTION' }); output.textContent = S.serviceStatus(result.reason); }
+        catch { output.textContent = S.serviceStatus('unreachable'); }
+      } }, 'Test connection'), h('p', { role: 'status' }),
+      h('details', {}, h('summary', {}, 'Advanced developer settings'),
+      h('div', { class: 'form-row' }, h('label', { for: 'url' }, 'Backend URL'), url),
+      h('div', { class: 'form-row' }, h('label', { for: 'tok' }, 'Access token (optional)'), tok),
+      h('button', { class: 'btn', onclick: async () => {
+        await S.set({ backendUrl: S.DEFAULTS.backendUrl, apiToken: '' }); render();
+      } }, 'Restore default connection'),
       h('button', { class: 'btn primary', onclick: async () => {
         const u = url.value.trim().replace(/\/+$/, '');
         if (!S.backendAllowed(u)) { saveErr.textContent = 'Backend must use https (http is allowed only for localhost).'; return; }
@@ -102,7 +116,7 @@
         let ok = true; try { ok = await chrome.permissions.contains({ origins: [origin] }) || await chrome.permissions.request({ origins: [origin] }); } catch (e) { ok = false; }
         if (!ok) { saveErr.textContent = 'Permission to contact that backend was not granted.'; return; }
         await S.set({ backendUrl: u, apiToken: tok.value, warnAt: warn.value }); saveErr.textContent = 'Saved.';
-      } }, 'Save backend settings'), saveErr));
+      } }, 'Save backend settings'), saveErr)));
   }
   async function historySection(s) {
     const { fg_history = [] } = await chrome.storage.local.get('fg_history');

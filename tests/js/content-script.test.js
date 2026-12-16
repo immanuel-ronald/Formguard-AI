@@ -42,6 +42,24 @@ describe('content script', () => {
     w.document.querySelector('form').dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
   });
+  it('refreshes risk on attribute changes alone', async () => {
+    const { w, sent } = boot('aadhaar-newsletter.html'); await tick(50);
+    const field = w.document.querySelector('#a');
+    expect(field.hasAttribute('data-fg-risk')).toBe(true);
+    field.disabled = true;
+    await tick(900);
+    expect(field.hasAttribute('data-fg-risk')).toBe(false);
+    expect(sent.at(-1).state.page.level).toBe('LOW');
+    w.close();
+  });
+  it('reports embedded frames even when the main page has no forms', async () => {
+    const { w, sent } = boot('newsletter.html'); await tick(50);
+    w.document.querySelector('form').replaceWith(w.document.createElement('iframe'));
+    await tick(900);
+    expect(sent.at(-1).state.embeddedFrames).toBe(1);
+    expect(sent.at(-1).state.page.forms).toBe(0);
+    w.close();
+  });
   it('detects dynamically inserted fields via MutationObserver', async () => {
     const { w, sent } = boot('newsletter.html'); await tick(50);
     const f = w.document.querySelector('form'); const i = w.document.createElement('input'); i.name = 'aadhaar'; i.type = 'text';

@@ -5,8 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Category = Literal["password", "otp", "aadhaar", "pan", "gov_id", "card_number", "card_cvv", "card_expiry", "bank_account",
                    "financial", "health", "dob", "address", "location", "phone", "demographic", "email", "name", "username",
-                   "free_text", "other"]
-Purpose = Literal["login", "signup", "newsletter", "contact", "checkout", "banking", "government", "healthcare", "survey", "search", "unknown"]
+                   "free_text", "academic_id", "other"]
+Purpose = Literal["login", "signup", "newsletter", "contact", "checkout", "banking", "government", "healthcare", "survey", "search", "assignment", "student", "job", "event", "unknown"]
 HiddenKind = Literal["type", "concealed", "collapsed"]
 
 
@@ -74,7 +74,7 @@ class AIFinding(Strict):
 class LLMOutput(BaseModel):
     """What we accept back from a model. Anything outside this shape is discarded."""
     model_config = ConfigDict(extra="ignore")
-    summary: str = Field(max_length=600)
+    summary: str = Field(min_length=1, max_length=600)
     fields: List[FieldVerdict] = Field(default_factory=list, max_length=80)
     findings: List[AIFinding] = Field(default_factory=list, max_length=5)
 
@@ -87,5 +87,6 @@ class AnalyzeResponse(Strict):
     summary: str
     fields: List[FieldVerdict]
     findings: List[AIFinding]
+    failure_code: Optional[str] = None
     degraded_reason: Optional[str] = None
     disclaimer: str = "Contextual risk indicators only; not proof that a website is safe or malicious."

@@ -20,8 +20,8 @@ npm run serve:testsite            # http://localhost:8080
 cd backend && python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export OPENAI_API_KEY=sk-...      # optional; without it the backend answers with rule-based explanations
-uvicorn app.main:app --port 8000
-#    then: popup → toggle "AI contextual analysis" (localhost:8000 is pre-authorised)
+uvicorn app.main:app --port 8765
+#    then: popup → toggle "AI contextual analysis" (localhost:8765 is pre-authorised)
 ```
 Open http://localhost:8080 and walk through the scenarios (see `docs/DEMO.md`).
 
@@ -45,3 +45,5 @@ testsite/   12 controlled scenarios      tests/  vitest + playwright      docs/ 
 * Interception covers `submit` events (incl. Enter, `requestSubmit`). `form.submit()` called by page script, and click-handler-only SPAs, can't be intercepted.
 * Purpose inference is heuristic; a prize form with card fields can be read as "checkout" (it is still caught by destination rules).
 * Scores are indicators, not verdicts.
+
+Windows setup, service diagnostics, provider verification and production packaging are documented in the [AI integration report](docs/AI-INTEGRATION.md).
